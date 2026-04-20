@@ -1,0 +1,283 @@
+-- ============================================================
+-- LWMS - Logistics Workflow Management System
+-- Full PostgreSQL Schema for Supabase
+-- Run this entire file in the Supabase SQL Editor
+-- ============================================================
+
+-- ROLES
+CREATE TABLE roles (
+  role_id SERIAL PRIMARY KEY,
+  role_name VARCHAR(50) NOT NULL UNIQUE,
+  description TEXT
+);
+
+-- PERMISSIONS
+CREATE TABLE permissions (
+  permission_id SERIAL PRIMARY KEY,
+  permission_code VARCHAR(100) NOT NULL UNIQUE,
+  description TEXT
+);
+
+-- ROLE_PERMISSIONS
+CREATE TABLE role_permissions (
+  role_id INT REFERENCES roles(role_id) ON DELETE CASCADE,
+  permission_id INT REFERENCES permissions(permission_id) ON DELETE CASCADE,
+  PRIMARY KEY (role_id, permission_id)
+);
+
+-- USERS
+CREATE TABLE users (
+  user_id SERIAL PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(150) NOT NULL UNIQUE,
+  phone VARCHAR(20),
+  password_hash TEXT NOT NULL,
+  role_id INT REFERENCES roles(role_id),
+  is_active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- VENDORS
+CREATE TABLE vendors (
+  vendor_id SERIAL PRIMARY KEY,
+  vendor_name VARCHAR(150) NOT NULL,
+  contact_email VARCHAR(150),
+  contact_phone VARCHAR(20),
+  address TEXT
+);
+
+-- LOCATIONS
+CREATE TABLE locations (
+  location_id SERIAL PRIMARY KEY,
+  location_name VARCHAR(150) NOT NULL,
+  region VARCHAR(100),
+  address TEXT
+);
+
+-- WORKFLOW_STAGES
+CREATE TABLE workflow_stages (
+  stage_id SERIAL PRIMARY KEY,
+  stage_name VARCHAR(100) NOT NULL,
+  description TEXT
+);
+
+-- ORDERS
+CREATE TABLE orders (
+  order_id SERIAL PRIMARY KEY,
+  order_details TEXT NOT NULL,
+  order_type VARCHAR(50),
+  created_date TIMESTAMP DEFAULT NOW(),
+  current_status VARCHAR(50) DEFAULT 'Created',
+  responsible_department VARCHAR(100),
+  vendor_id INT REFERENCES vendors(vendor_id),
+  location_id INT REFERENCES locations(location_id),
+  created_by INT REFERENCES users(user_id)
+);
+
+-- ORDER_STATUS
+CREATE TABLE order_status (
+  status_id SERIAL PRIMARY KEY,
+  order_id INT REFERENCES orders(order_id) ON DELETE CASCADE,
+  stage_id INT REFERENCES workflow_stages(stage_id),
+  updated_at TIMESTAMP DEFAULT NOW(),
+  updated_by INT REFERENCES users(user_id)
+);
+
+-- WORKFLOW_HISTORY
+CREATE TABLE workflow_history (
+  history_id SERIAL PRIMARY KEY,
+  order_id INT REFERENCES orders(order_id) ON DELETE CASCADE,
+  stage_id INT REFERENCES workflow_stages(stage_id),
+  changed_by INT REFERENCES users(user_id),
+  change_timestamp TIMESTAMP DEFAULT NOW(),
+  notes TEXT
+);
+
+-- SHIPMENTS
+CREATE TABLE shipments (
+  shipment_id SERIAL PRIMARY KEY,
+  order_id INT REFERENCES orders(order_id) ON DELETE CASCADE,
+  shipment_status VARCHAR(50) DEFAULT 'Pending',
+  dispatch_date DATE,
+  delivery_date DATE,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- INVOICES
+CREATE TABLE invoices (
+  invoice_id SERIAL PRIMARY KEY,
+  shipment_id INT REFERENCES shipments(shipment_id) ON DELETE CASCADE,
+  amount DECIMAL(12,2) NOT NULL,
+  generated_date DATE DEFAULT CURRENT_DATE,
+  status VARCHAR(50) DEFAULT 'Pending'
+);
+
+-- PAYMENTS
+CREATE TABLE payments (
+  payment_id SERIAL PRIMARY KEY,
+  invoice_id INT REFERENCES invoices(invoice_id) ON DELETE CASCADE,
+  payment_amount DECIMAL(12,2) NOT NULL,
+  payment_date DATE DEFAULT CURRENT_DATE,
+  payment_method VARCHAR(50),
+  payment_status VARCHAR(50) DEFAULT 'Completed'
+);
+
+-- AUDIT_LOG
+CREATE TABLE audit_log (
+  audit_id SERIAL PRIMARY KEY,
+  entity_type VARCHAR(100) NOT NULL,
+  entity_id INT NOT NULL,
+  action_type VARCHAR(50) NOT NULL,
+  performed_by INT REFERENCES users(user_id),
+  timestamp TIMESTAMP DEFAULT NOW(),
+  description TEXT
+);
+
+-- ============================================================
+-- INDEXES for performance
+-- ============================================================
+CREATE INDEX idx_orders_status ON orders(current_status);
+CREATE INDEX idx_orders_created_date ON orders(created_date);
+CREATE INDEX idx_audit_log_entity ON audit_log(entity_type, entity_id);
+CREATE INDEX idx_audit_log_user ON audit_log(performed_by);
+CREATE INDEX idx_workflow_history_order ON workflow_history(order_id);
+
+-- ============================================================
+-- SEED DATA: Roles
+-- ============================================================
+INSERT INTO roles (role_name, description) VALUES
+  ('Admin', 'Full system access'),
+  ('Operations', 'Create and update orders'),
+  ('Warehouse', 'Manage warehouse planning'),
+  ('Transport', 'Manage deliveries'),
+  ('Finance', 'Billing and reconciliation'),
+  ('Sales', 'Read-only client status view'),
+  ('Management', 'High-level dashboard access');
+
+-- ============================================================
+-- SEED DATA: Workflow Stages
+-- ============================================================
+INSERT INTO workflow_stages (stage_name, description) VALUES
+  ('Order Intake', 'Order received and logged'),
+  ('Operations Review', 'Operations team reviews order'),
+  ('Warehouse Planning', 'Warehouse prepares order'),
+  ('Transport Coordination', 'Transport team coordinates delivery'),
+  ('Finance Billing', 'Finance generates invoice and reconciles');
+
+-- ============================================================
+-- SEED DATA: Permissions
+-- ============================================================
+INSERT INTO permissions (permission_code, description) VALUES
+  ('order:create', 'Create new orders'),
+  ('order:read', 'View orders'),
+  ('order:update', 'Update order details'),
+  ('order:cancel', 'Cancel orders'),
+  ('workflow:update', 'Update workflow stages'),
+  ('workflow:read', 'View workflow history'),
+  ('shipment:read', 'Read-only view of shipments'),
+  ('shipment:manage', 'Create and update shipments'),
+  ('finance:read', 'View financial data'),
+  ('finance:manage', 'Manage invoices and payments'),
+  ('report:export', 'Export reports to Excel/PDF'),
+  ('dashboard:view', 'View operational dashboard'),
+  ('audit:read', 'View audit logs'),
+  ('user:manage', 'Manage users'),
+  ('role:manage', 'Manage roles and permissions'),
+  ('vendor:manage', 'Manage vendor data'),
+  ('location:manage', 'Manage location data');
+
+-- ============================================================
+-- SEED DATA: Role Permissions
+-- ============================================================
+
+-- Admin → all permissions
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.role_id, p.permission_id FROM roles r, permissions p
+WHERE r.role_name = 'Admin';
+
+-- Operations
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.role_id, p.permission_id FROM roles r
+JOIN permissions p ON p.permission_code IN (
+  'order:create','order:read','order:update','order:cancel',
+  'workflow:update','workflow:read','dashboard:view',
+  'vendor:manage','location:manage'
+)
+WHERE r.role_name = 'Operations';
+
+-- Warehouse
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.role_id, p.permission_id FROM roles r
+JOIN permissions p ON p.permission_code IN (
+  'order:read','workflow:update','workflow:read',
+  'shipment:read','shipment:manage','dashboard:view'
+)
+WHERE r.role_name = 'Warehouse';
+
+-- Transport
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.role_id, p.permission_id FROM roles r
+JOIN permissions p ON p.permission_code IN (
+  'order:read','shipment:read','shipment:manage',
+  'workflow:update','workflow:read','dashboard:view'
+)
+WHERE r.role_name = 'Transport';
+
+-- Finance (shipment:read only — needed to populate invoice dropdown)
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.role_id, p.permission_id FROM roles r
+JOIN permissions p ON p.permission_code IN (
+  'order:read','shipment:read',
+  'finance:read','finance:manage','report:export','audit:read','dashboard:view'
+)
+WHERE r.role_name = 'Finance';
+
+-- Sales
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.role_id, p.permission_id FROM roles r
+JOIN permissions p ON p.permission_code IN (
+  'order:read','dashboard:view'
+)
+WHERE r.role_name = 'Sales';
+
+-- Management
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.role_id, p.permission_id FROM roles r
+JOIN permissions p ON p.permission_code IN (
+  'order:read','workflow:read','finance:read','report:export','audit:read','dashboard:view'
+)
+WHERE r.role_name = 'Management';
+
+-- ============================================================
+-- SEED DATA: Default Admin User
+-- NOTE: The hash below is for the string 'password' (demo only).
+-- After running this SQL, immediately create a real admin user
+-- via POST /api/users with a strong password, then delete this seed user.
+-- ============================================================
+INSERT INTO users (name, email, phone, password_hash, role_id) VALUES
+  ('System Admin', 'admin@lwms.com', '+91-9000000001',
+   '$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
+   (SELECT role_id FROM roles WHERE role_name = 'Admin'));
+
+-- IMPORTANT: Default password for seed admin is 'password' (not 'Admin@123').
+-- Change this immediately after first login via the User Management page.
+
+-- ============================================================
+-- SEED DATA: Sample Vendors
+-- ============================================================
+INSERT INTO vendors (vendor_name, contact_email, contact_phone, address) VALUES
+  ('Blue Dart Logistics', 'ops@bluedart.com', '+91-9100000001', 'Mumbai, Maharashtra'),
+  ('DTDC Express', 'ops@dtdc.com', '+91-9100000002', 'Bangalore, Karnataka'),
+  ('Delhivery Ltd', 'ops@delhivery.com', '+91-9100000003', 'Gurugram, Haryana'),
+  ('Ecom Express', 'ops@ecomexpress.com', '+91-9100000004', 'New Delhi, Delhi');
+
+-- ============================================================
+-- SEED DATA: Sample Locations
+-- ============================================================
+INSERT INTO locations (location_name, region, address) VALUES
+  ('Mumbai Warehouse', 'West', 'MIDC Andheri, Mumbai, MH 400093'),
+  ('Delhi Hub', 'North', 'Okhla Industrial Area, New Delhi 110020'),
+  ('Bangalore Center', 'South', 'Electronic City, Bangalore, KA 560100'),
+  ('Chennai Port', 'South', 'Ennore Port Road, Chennai, TN 600057'),
+  ('Kolkata Depot', 'East', 'Dankuni Hub, Hooghly, WB 712311'),
+  ('Ahmedabad Branch', 'West', 'GIDC Vatva, Ahmedabad, GJ 382445');
