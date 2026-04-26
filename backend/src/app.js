@@ -16,6 +16,11 @@ app.use(morgan('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Health check (used by Docker)
+app.get('/api/health', (req, res) => {
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
 // ─── Routes ──────────────────────────────────────────────────────────────────
 app.use('/api/auth',      require('./modules/auth/auth.routes'));
 app.use('/api/users',     require('./modules/users/users.routes'));
@@ -29,8 +34,6 @@ app.use('/api/dashboard', require('./modules/dashboard/dashboard.routes'));
 app.use('/api/audit',     require('./modules/audit/audit.routes'));
 app.use('/api/reports',   require('./modules/reports/reports.routes'));
 
-// ─── Health check ────────────────────────────────────────────────────────────
-app.get('/api/health', (req, res) => res.json({ status: 'ok', service: 'LWMS API', timestamp: new Date() }));
 
 // ─── Global Error Handler ─────────────────────────────────────────────────────
 app.use((err, req, res, next) => {

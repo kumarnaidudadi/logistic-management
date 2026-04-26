@@ -1,0 +1,10 @@
+node_modules
+dist
+npm-debug.log
+.env
+.env.local
+.env.production
+coverage
+__tests__
+*.test.jsx
+.git

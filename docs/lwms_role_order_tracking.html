@@ -1,0 +1,344 @@
+
+<style>
+  :root {
+    --gap: 14px;
+  }
+  .wrap { padding: 1.5rem 0; }
+  .section-title { font-size: 12px; font-weight: 500; letter-spacing: 1.2px; text-transform: uppercase; color: var(--color-text-secondary); margin: 0 0 12px; }
+
+  /* Role cards */
+  .roles-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 2rem; }
+  .role-card {
+    background: var(--color-background-secondary);
+    border: 0.5px solid var(--color-border-tertiary);
+    border-radius: var(--border-radius-lg);
+    padding: 14px;
+    cursor: pointer;
+    transition: border-color .18s, background .18s;
+    border-left: 3px solid transparent;
+  }
+  .role-card:hover, .role-card.active { border-color: var(--color-border-secondary); background: var(--color-background-primary); }
+  .role-card.active { border-left-color: var(--rc-accent, #4F6EF7); }
+  .role-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; padding: 3px 8px; border-radius: 99px; margin-bottom: 8px; }
+  .role-name { font-size: 13px; font-weight: 500; color: var(--color-text-primary); margin: 0 0 4px; }
+  .role-tagline { font-size: 11px; color: var(--color-text-secondary); margin: 0; line-height: 1.4; }
+
+  /* Detail panel */
+  .detail-panel { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 18px; margin-bottom: 2rem; min-height: 160px; }
+  .detail-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .detail-icon { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .detail-role-name { font-size: 16px; font-weight: 500; color: var(--color-text-primary); margin: 0; }
+  .detail-desc { font-size: 13px; color: var(--color-text-secondary); margin: 0; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .detail-section-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 1px; color: var(--color-text-secondary); margin: 0 0 8px; }
+  .detail-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+  .detail-list li { font-size: 12px; color: var(--color-text-primary); display: flex; align-items: flex-start; gap: 6px; line-height: 1.45; }
+  .dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+  .value-box { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 10px 12px; }
+  .value-box p { font-size: 12px; color: var(--color-text-secondary); margin: 0 0 3px; }
+  .value-box strong { font-size: 13px; font-weight: 500; color: var(--color-text-primary); }
+
+  /* Order journey */
+  .journey-wrap { overflow-x: auto; padding-bottom: 8px; }
+  .journey { display: flex; align-items: flex-start; gap: 0; min-width: 680px; }
+  .stage { display: flex; flex-direction: column; align-items: center; flex: 1; position: relative; }
+  .stage-node { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; border: 0.5px solid var(--color-border-tertiary); background: var(--color-background-secondary); z-index: 1; position: relative; cursor: pointer; transition: transform .15s; }
+  .stage-node:hover { transform: scale(1.08); }
+  .stage-node.active { border-width: 2px; }
+  .stage-label { font-size: 11px; font-weight: 500; color: var(--color-text-primary); text-align: center; margin-top: 7px; line-height: 1.3; max-width: 76px; }
+  .stage-sub { font-size: 10px; color: var(--color-text-secondary); text-align: center; margin-top: 2px; max-width: 76px; line-height: 1.3; }
+  .stage-owner { font-size: 10px; font-weight: 500; text-align: center; margin-top: 5px; padding: 2px 7px; border-radius: 99px; }
+  .connector { flex: 1; height: 2px; background: var(--color-border-tertiary); margin-top: 23px; position: relative; }
+  .connector-arrow { position: absolute; right: -5px; top: -4px; width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 7px solid var(--color-border-tertiary); }
+
+  /* Status trail */
+  .status-trail { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 1.25rem; }
+  .status-pill { font-size: 11px; font-weight: 500; padding: 4px 10px; border-radius: 99px; display: flex; align-items: center; gap: 5px; cursor: pointer; transition: opacity .15s; }
+  .status-pill:hover { opacity: 0.75; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+  /* Stage detail popup */
+  .stage-detail { background: var(--color-background-secondary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 12px 14px; margin-top: 14px; }
+  .stage-detail-title { font-size: 13px; font-weight: 500; color: var(--color-text-primary); margin: 0 0 6px; }
+  .stage-detail-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sdr { background: var(--color-background-primary); border-radius: var(--border-radius-md); padding: 8px 10px; border: 0.5px solid var(--color-border-tertiary); }
+  .sdr-label { font-size: 10px; color: var(--color-text-secondary); margin: 0 0 2px; text-transform: uppercase; letter-spacing: 0.8px; }
+  .sdr-val { font-size: 12px; font-weight: 500; color: var(--color-text-primary); margin: 0; }
+</style>
+
+<div class="wrap">
+  <p class="section-title">Roles — click to explore</p>
+  <div class="roles-grid" id="rolesGrid"></div>
+  <div class="detail-panel" id="detailPanel"></div>
+
+  <p class="section-title">Order journey — how an order travels through the system</p>
+  <div class="journey-wrap">
+    <div class="journey" id="journey"></div>
+  </div>
+  <div class="status-trail" id="statusTrail"></div>
+  <div id="stageDetail"></div>
+</div>
+
+<script>
+const roles = [
+  {
+    id: 'ops',
+    name: 'Operations',
+    icon: '📋',
+    tagline: 'Creates & owns orders',
+    color: '#4F6EF7',
+    bgLight: 'rgba(79,110,247,0.10)',
+    textColor: '#4F6EF7',
+    can: [
+      'Create new orders and enter all order details',
+      'Update order info and advance workflow stages',
+      'Assign vendors and locations to orders',
+      'Cancel orders when required',
+      'View full operational data and internal notes',
+      'Manage vendor and location reference data',
+    ],
+    impact: 'Every order starts here. Without Operations correctly creating and routing orders, no other team can do their job. They are the engine room.',
+    sees: 'All order data, internal notes, full workflow history',
+    cannot: 'Access billing data, finance reports, or user admin',
+  },
+  {
+    id: 'warehouse',
+    name: 'Warehouse',
+    icon: '🏭',
+    tagline: 'Plans & packs orders',
+    color: '#06B6D4',
+    bgLight: 'rgba(6,182,212,0.10)',
+    textColor: '#06B6D4',
+    can: [
+      'View orders assigned to warehouse stage',
+      'Update order status to "Processing"',
+      'Create shipments linked to orders',
+      'Mark shipments as Dispatched',
+      'Update packing and readiness status',
+    ],
+    impact: 'Warehouse is the physical handoff point. They transform a data record into a real shipment that can move. Without them, orders stay stuck on paper.',
+    sees: 'Orders in their stage, shipment info, vendor details',
+    cannot: 'Create orders, access finance, or see billing data',
+  },
+  {
+    id: 'transport',
+    name: 'Transport',
+    icon: '🚚',
+    tagline: 'Moves & delivers orders',
+    color: '#8B5CF6',
+    bgLight: 'rgba(139,92,246,0.10)',
+    textColor: '#8B5CF6',
+    can: [
+      'Update shipment status (InTransit, Delivered)',
+      'Mark delivery as complete',
+      'Flag delayed or failed deliveries',
+      'Advance workflow to final delivery stage',
+      'Coordinate last-mile delivery priorities',
+    ],
+    impact: 'Transport closes the operational loop. A delivered status here is what triggers Finance to generate invoices. Delays here cause cascading issues for billing.',
+    sees: 'Shipments in transit, delivery status, order locations',
+    cannot: 'Create orders, access finance, manage users',
+  },
+  {
+    id: 'finance',
+    name: 'Finance',
+    icon: '💰',
+    tagline: 'Verifies, bills & reconciles',
+    color: '#22C55E',
+    bgLight: 'rgba(34,197,94,0.10)',
+    textColor: '#22C55E',
+    can: [
+      'View full order and shipment history',
+      'Generate invoices against delivered shipments',
+      'Record and reconcile payments received',
+      'Export reports to Excel and PDF',
+      'View complete audit log for dispute resolution',
+      'Access all billing and rate information',
+    ],
+    impact: 'Finance is the audit and revenue layer. They ensure every delivered order turns into a verified invoice and payment. Their audit access catches any silent edits.',
+    sees: 'All orders, billing data, financial rates, audit logs',
+    cannot: 'Update orders, advance workflow, manage users',
+  },
+  {
+    id: 'sales',
+    name: 'Sales',
+    icon: '📊',
+    tagline: 'Checks client-facing status',
+    color: '#F59E0B',
+    bgLight: 'rgba(245,158,11,0.10)',
+    textColor: '#F59E0B',
+    can: [
+      'View client-facing order statuses only',
+      'Check if orders are on-time or delayed',
+      'View the operational dashboard (aggregated)',
+      'Provide quick status updates to clients',
+    ],
+    impact: 'Sales stops the cycle of "can you check where this order is" phone calls. They get self-serve visibility, freeing up Operations from constant status queries.',
+    sees: 'Client-facing status only — no internal notes, no billing',
+    cannot: 'Create, edit, or cancel anything. No financial data.',
+  },
+  {
+    id: 'management',
+    name: 'Management',
+    icon: '📈',
+    tagline: 'Oversees & reports',
+    color: '#EC4899',
+    bgLight: 'rgba(236,72,153,0.10)',
+    textColor: '#EC4899',
+    can: [
+      'View high-level dashboard with trend data',
+      'See total, pending, delayed, completed order counts',
+      'Export operational and financial reports',
+      'View audit logs for compliance oversight',
+      'Monitor performance across departments',
+    ],
+    impact: 'Management replaces the weekly "where are we?" meeting. They have instant visibility into what is delayed, which department is the bottleneck, and overall health.',
+    sees: 'Aggregated trends, order counts, audit log, reports',
+    cannot: 'Edit any data. No raw line-level operational detail.',
+  },
+  {
+    id: 'admin',
+    name: 'Admin',
+    icon: '⚙️',
+    tagline: 'Configures the system',
+    color: '#EF4444',
+    bgLight: 'rgba(239,68,68,0.10)',
+    textColor: '#EF4444',
+    can: [
+      'Create and manage all user accounts',
+      'Assign roles to users',
+      'Manage vendor and location reference data',
+      'View everything all other roles can see',
+      'Access full audit log and all reports',
+    ],
+    impact: 'Admin keeps the system itself healthy. They control who can do what, set up new employees, and ensure the reference data (vendors, locations) is accurate.',
+    sees: 'Everything — full system access across all modules',
+    cannot: 'Nothing — full access',
+  },
+];
+
+const stages = [
+  { icon: '📥', label: 'Order Intake', sub: 'Created', owner: 'Operations', ownerColor: '#4F6EF7', detail: { 'Who creates': 'Operations user', 'What happens': 'Order logged in system', 'Audit entry': 'CREATE logged instantly', 'Next step': 'Ops Review' } },
+  { icon: '🔍', label: 'Ops Review', sub: 'Assigned', owner: 'Operations', ownerColor: '#4F6EF7', detail: { 'Who reviews': 'Operations team', 'What happens': 'Vendor & location assigned', 'Audit entry': 'UPDATE logged', 'Next step': 'Warehouse Planning' } },
+  { icon: '🏭', label: 'Warehouse Planning', sub: 'Processing', owner: 'Warehouse', ownerColor: '#06B6D4', detail: { 'Who handles': 'Warehouse team', 'What happens': 'Packing & shipment created', 'Audit entry': 'Shipment CREATE logged', 'Next step': 'Transport Coordination' } },
+  { icon: '🚚', label: 'Transport', sub: 'Dispatched', owner: 'Transport', ownerColor: '#8B5CF6', detail: { 'Who handles': 'Transport team', 'What happens': 'Shipment moves InTransit', 'Audit entry': 'Shipment UPDATE logged', 'Next step': 'Finance Billing' } },
+  { icon: '💰', label: 'Finance Billing', sub: 'Delivered', owner: 'Finance', ownerColor: '#22C55E', detail: { 'Who handles': 'Finance team', 'What happens': 'Invoice generated, payment recorded', 'Audit entry': 'Invoice & Payment logged', 'Next step': 'Complete ✓' } },
+];
+
+const statuses = [
+  { label: 'Created', color: '#6B7280', bg: 'rgba(107,114,128,0.12)' },
+  { label: 'Assigned', color: '#4F6EF7', bg: 'rgba(79,110,247,0.12)' },
+  { label: 'Processing', color: '#06B6D4', bg: 'rgba(6,182,212,0.12)' },
+  { label: 'Dispatched', color: '#8B5CF6', bg: 'rgba(139,92,246,0.12)' },
+  { label: 'Delayed', color: '#F59E0B', bg: 'rgba(245,158,11,0.12)', pulse: true },
+  { label: 'InTransit', color: '#8B5CF6', bg: 'rgba(139,92,246,0.12)' },
+  { label: 'Delivered', color: '#22C55E', bg: 'rgba(34,197,94,0.12)' },
+  { label: 'Cancelled', color: '#EF4444', bg: 'rgba(239,68,68,0.12)' },
+];
+
+let activeRole = 0;
+let activeStage = null;
+
+function renderRoles() {
+  const grid = document.getElementById('rolesGrid');
+  grid.innerHTML = roles.map((r, i) => `
+    <div class="role-card${i === activeRole ? ' active' : ''}" style="--rc-accent:${r.color}" onclick="selectRole(${i})">
+      <div class="role-badge" style="background:${r.bgLight};color:${r.textColor}">${r.icon} ${r.name}</div>
+      <p class="role-name">${r.name}</p>
+      <p class="role-tagline">${r.tagline}</p>
+    </div>
+  `).join('');
+}
+
+function renderDetail(i) {
+  const r = roles[i];
+  document.getElementById('detailPanel').innerHTML = `
+    <div class="detail-header">
+      <div class="detail-icon" style="background:${r.bgLight};font-size:20px">${r.icon}</div>
+      <div>
+        <p class="detail-role-name">${r.name}</p>
+        <p class="detail-desc">${r.tagline}</p>
+      </div>
+    </div>
+    <div class="cols">
+      <div>
+        <p class="detail-section-label">What they can do</p>
+        <ul class="detail-list">
+          ${r.can.map(c => `<li><span class="dot" style="background:${r.color}"></span>${c}</li>`).join('')}
+        </ul>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="value-box">
+          <p>Why it matters</p>
+          <strong>${r.impact}</strong>
+        </div>
+        <div class="value-box">
+          <p>What they see</p>
+          <strong>${r.sees}</strong>
+        </div>
+        <div class="value-box">
+          <p>What they cannot do</p>
+          <strong style="color:var(--color-text-danger)">${r.cannot}</strong>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function selectRole(i) {
+  activeRole = i;
+  renderRoles();
+  renderDetail(i);
+}
+
+function renderJourney() {
+  const journey = document.getElementById('journey');
+  journey.innerHTML = stages.map((s, i) => `
+    ${i > 0 ? `<div class="connector"><div class="connector-arrow"></div></div>` : ''}
+    <div class="stage">
+      <div class="stage-node${activeStage === i ? ' active' : ''}" style="${activeStage === i ? `border-color:${s.ownerColor}` : ''}" onclick="selectStage(${i})">${s.icon}</div>
+      <p class="stage-label">${s.label}</p>
+      <p class="stage-sub">${s.sub}</p>
+      <span class="stage-owner" style="background:${s.ownerColor}18;color:${s.ownerColor}">${s.owner}</span>
+    </div>
+  `).join('');
+}
+
+function selectStage(i) {
+  activeStage = activeStage === i ? null : i;
+  renderJourney();
+  renderStageDetail();
+}
+
+function renderStageDetail() {
+  const el = document.getElementById('stageDetail');
+  if (activeStage === null) { el.innerHTML = ''; return; }
+  const s = stages[activeStage];
+  el.innerHTML = `
+    <div class="stage-detail">
+      <p class="stage-detail-title" style="color:${s.ownerColor}">${s.icon} ${s.label} — what happens here</p>
+      <div class="stage-detail-rows">
+        ${Object.entries(s.detail).map(([k,v]) => `
+          <div class="sdr">
+            <p class="sdr-label">${k}</p>
+            <p class="sdr-val">${v}</p>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderStatuses() {
+  document.getElementById('statusTrail').innerHTML = statuses.map(s => `
+    <span class="status-pill" style="background:${s.bg};color:${s.color}" title="Click to explore this status" onclick="sendPrompt('Tell me more about the ${s.label} order status in LWMS')">
+      <span class="status-dot" style="background:${s.color}${s.pulse ? ';animation:none' : ''}"></span>
+      ${s.label}
+    </span>
+  `).join('');
+}
+
+selectRole(0);
+renderJourney();
+renderStatuses();
+</script>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import AppShell from '../../components/layout/AppShell';
 import Card from '../../components/ui/Card';
 import StatusBadge from '../../components/ui/StatusBadge';
@@ -186,7 +187,11 @@ const ShipmentList = () => {
                   filtered.map(s => (
                     <tr key={s.shipment_id} className="hover:bg-bg-secondary/30 transition-all">
                       <td className="px-6 py-4 font-mono text-xs font-bold text-primary">#{s.shipment_id}</td>
-                      <td className="font-semibold text-text-secondary text-sm">#{s.order_id}</td>
+                      <td className="font-semibold text-text-secondary text-sm">
+                        <Link to={`/orders/${s.order_id}`} className="text-primary hover:underline">
+                          #{s.order_id}
+                        </Link>
+                      </td>
                       <td><StatusBadge status={s.shipment_status} /></td>
                       <td className="text-text-secondary text-sm font-medium">
                         {s.dispatch_date ? new Date(s.dispatch_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '—'}

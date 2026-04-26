@@ -29,14 +29,18 @@ const STAGE_ORDER = ['Order Intake', 'Operations Review', 'Warehouse Planning', 
 
 const statusToStep = (status) => {
   const map = {
-    Created: 1, Processing: 2, Assigned: 2,
-    InTransit: 4, Dispatched: 4, Delivered: 5,
+    Created: 1, 
+    Processing: 2, 
+    Assigned: 3,
+    Dispatched: 4, InTransit: 4, 
+    Delivered: 5,
+    Completed: 6,
   };
   return map[status] || 0;
 };
 
 /* ─── Advance Workflow Modal ─── */
-const AdvanceModal = ({ stages, onSubmit, onClose, loading }) => {
+const AdvanceModal = ({ stages, currentStep, onSubmit, onClose, loading }) => {
   const [form, setForm] = useState({ stage_id: '', notes: '' });
 
   useEffect(() => {
@@ -93,23 +97,27 @@ const AdvanceModal = ({ stages, onSubmit, onClose, loading }) => {
                   const meta = STAGE_META[s.stage_name] || {};
                   const StageIcon = meta.icon || Package;
                   const isSelected = String(form.stage_id) === String(s.stage_id);
+                  const isAllowed = meta.step === currentStep + 1;
+
                   return (
                     <button
                       key={s.stage_id}
                       type="button"
+                      disabled={!isAllowed}
                       onClick={() => setForm(f => ({ ...f, stage_id: s.stage_id }))}
                       style={{
                         display: 'flex', alignItems: 'center', gap: 12,
                         padding: '10px 14px',
                         borderRadius: 10,
-                        border: `2px solid ${isSelected ? meta.dot || '#2563EB' : '#E5E7EB'}`,
+                        border: `2px solid ${isSelected ? (meta.dot || '#2563EB') : '#E5E7EB'}`,
                         background: isSelected ? (meta.light || '#EFF6FF') : '#FAFAFA',
-                        cursor: 'pointer',
+                        cursor: isAllowed ? 'pointer' : 'not-allowed',
+                        opacity: isAllowed ? 1 : 0.4,
                         textAlign: 'left',
                         transition: 'all 0.15s',
                       }}
                     >
-                      <div style={{ width: 32, height: 32, borderRadius: 8, background: meta.gradient || '#ccc', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: `0 2px 6px ${meta.dot || '#000'}44` }}>
+                      <div style={{ width: 32, height: 32, borderRadius: 8, background: meta.gradient || '#ccc', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: isAllowed ? `0 2px 6px ${meta.dot || '#000'}44` : 'none' }}>
                         <StageIcon size={15} color="#fff" />
                       </div>
                       <div style={{ flex: 1 }}>
@@ -117,6 +125,8 @@ const AdvanceModal = ({ stages, onSubmit, onClose, loading }) => {
                         {s.description && <p style={{ margin: 0, fontSize: 11, color: '#9CA3AF' }}>{s.description}</p>}
                       </div>
                       {isSelected && <CheckCircle2 size={16} color={meta.dot || '#2563EB'} />}
+                      {!isAllowed && meta.step <= currentStep && <span style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF' }}>Completed</span>}
+                      {!isAllowed && meta.step > currentStep + 1 && <span style={{ fontSize: 10, fontWeight: 700, color: '#9CA3AF' }}>Locked</span>}
                     </button>
                   );
                 })}
@@ -239,6 +249,15 @@ const OrderDetail = () => {
     }
   };
 
+  const handleComplete = async () => {
+    if (!window.confirm('Are you sure you want to mark this order as completed? This action is final.')) return;
+    try {
+      await api.put(`/orders/${id}/complete`);
+      toast.success('Order marked as Completed!');
+      fetchOrder();
+    } catch { toast.error('Failed to complete order'); }
+  };
+
   if (loading) return (
     <div className="flex h-screen items-center justify-center bg-bg-secondary">
       <div className="text-center">
@@ -263,24 +282,43 @@ const OrderDetail = () => {
           </Link>
           <div className="flex gap-2 flex-wrap">
             <RoleGuard allowedRoles={['Admin', 'Operations']}>
-              {!isCancelled && !isDelivered && (
+              {!isCancelled && !isDelivered && order.current_status !== 'Completed' && (
                 <Button variant="secondary" size="sm" onClick={handleCancel} leftIcon={<XCircle size={14} />}>
                   Cancel Order
                 </Button>
               )}
             </RoleGuard>
-            <RoleGuard allowedRoles={['Admin', 'Operations', 'Warehouse', 'Transport']}>
-              {!isCancelled && !isDelivered && (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => setShowAdvance(true)}
-                  leftIcon={<GitBranch size={14} />}
-                >
-                  Advance Workflow
+            {order.current_status === 'Delivered' && (
+              <RoleGuard allowedRoles={['Admin', 'Finance']}>
+                <Button variant="primary" size="sm" onClick={handleComplete} leftIcon={<CheckCircle2 size={14} />} className="!bg-emerald-600 hover:!bg-emerald-700 !border-emerald-600 shadow-emerald-500/30">
+                  Mark as Completed
                 </Button>
-              )}
-            </RoleGuard>
+              </RoleGuard>
+            )}
+            {(() => {
+              const getAllowedRoles = () => {
+                if (currentStep === 1 || currentStep === 2) return ['Admin', 'Operations'];
+                if (currentStep === 3) return ['Admin', 'Warehouse'];
+                if (currentStep === 4) return ['Admin', 'Transport'];
+                return ['Admin'];
+              };
+              const allowedRoles = getAllowedRoles();
+              
+              return (
+                <RoleGuard allowedRoles={allowedRoles}>
+                  {!isCancelled && !isDelivered && order.current_status !== 'Completed' && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => setShowAdvance(true)}
+                      leftIcon={<GitBranch size={14} />}
+                    >
+                      Advance Workflow
+                    </Button>
+                  )}
+                </RoleGuard>
+              );
+            })()}
           </div>
         </div>
 
@@ -580,6 +618,7 @@ const OrderDetail = () => {
       {showAdvance && (
         <AdvanceModal
           stages={stages}
+          currentStep={currentStep}
           onSubmit={handleAdvanceWorkflow}
           onClose={() => setShowAdvance(false)}
           loading={advancing}

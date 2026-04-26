@@ -35,4 +35,11 @@ const cancelOrder = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
-module.exports = { getOrders, getOrderById, createOrder, updateOrder, cancelOrder };
+const completeOrder = async (req, res, next) => {
+  try {
+    const order = await ordersService.completeOrder(req.params.id, req.user.userId);
+    res.json(order);
+  } catch (err) { next(err); }
+};
+
+module.exports = { getOrders, getOrderById, createOrder, updateOrder, cancelOrder, completeOrder };

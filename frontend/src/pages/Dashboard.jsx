@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import AppShell from '../components/layout/AppShell';
 import Card from '../components/ui/Card';
 import StatusBadge from '../components/ui/StatusBadge';
@@ -138,13 +139,22 @@ const Dashboard = () => {
                 ) : data?.recentOrders?.length > 0 ? (
                   data.recentOrders.map(order => (
                     <tr key={order.order_id}>
-                      <td className="font-mono text-xs font-bold text-primary">#{order.order_id}</td>
+                      <td className="font-mono text-xs font-bold text-primary">
+                        <Link to={`/orders/${order.order_id}`} className="hover:underline">
+                          #{order.order_id}
+                        </Link>
+                      </td>
                       <td className="max-w-xs truncate text-text-secondary">{order.order_details}</td>
                       <td className="text-text-secondary text-xs font-medium uppercase tracking-wider">{order.order_type || 'Standard'}</td>
                       <td><StatusBadge status={order.current_status} /></td>
                       <td className="text-text-secondary text-sm">{new Date(order.created_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</td>
                       <td className="text-right">
-                        <button className="text-primary hover:text-primary-hover font-semibold text-sm">Details</button>
+                        <Link 
+                          to={`/orders/${order.order_id}`} 
+                          className="text-primary hover:text-primary-hover font-semibold text-sm"
+                        >
+                          Details
+                        </Link>
                       </td>
                     </tr>
                   ))

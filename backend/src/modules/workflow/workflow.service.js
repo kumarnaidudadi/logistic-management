@@ -20,8 +20,8 @@ const updateWorkflow = async ({ order_id, stage_id, notes }, userId) => {
     const statusMap = {
       'Order Intake': 'Created',
       'Operations Review': 'Processing',
-      'Warehouse Planning': 'Processing',
-      'Transport Coordination': 'InTransit',
+      'Warehouse Planning': 'Assigned',
+      'Transport Coordination': 'Dispatched',
       'Finance Billing': 'Delivered',
     };
     const newStatus = statusMap[stage.stage_name] || 'Processing';

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import AppShell from '../../components/layout/AppShell';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Button from '../../components/ui/Button';
+import useAuth from '../../hooks/useAuth';
 import api from '../../services/api';
 import toast from 'react-hot-toast';
 import {
@@ -34,7 +35,7 @@ const STAGES = [
     label: 'Operations Review',
     short: 'Ops Review',
     icon: ClipboardList,
-    statuses: ['Processing', 'Assigned'],
+    statuses: ['Processing'],
     gradient: 'linear-gradient(135deg,#2563EB,#0EA5E9)',
     lightBg: '#EFF6FF',
     lightText: '#1D4ED8',
@@ -48,7 +49,7 @@ const STAGES = [
     label: 'Warehouse Planning',
     short: 'Warehouse',
     icon: Warehouse,
-    statuses: ['Processing'],
+    statuses: ['Assigned'],
     gradient: 'linear-gradient(135deg,#D97706,#F59E0B)',
     lightBg: '#FFFBEB',
     lightText: '#B45309',
@@ -84,6 +85,20 @@ const STAGES = [
     dotColor: '#E11D48',
     accentBg: '#FFE4E6',
     step: 5,
+  },
+  {
+    key: 'Completed',
+    label: 'Completed',
+    short: 'Completed',
+    icon: CheckCircle2,
+    statuses: ['Completed'],
+    gradient: 'linear-gradient(135deg,#059669,#10B981)',
+    lightBg: '#ECFDF5',
+    lightText: '#047857',
+    lightBorder: '#A7F3D0',
+    dotColor: '#059669',
+    accentBg: '#D1FAE5',
+    step: 6,
   },
 ];
 
@@ -292,11 +307,13 @@ const OrderWorkflowModal = ({ order, onClose }) => {
 
 /* ─── Main WorkflowTracker ─── */
 const WorkflowTracker = () => {
+  const { user } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeStageFilter, setActiveStageFilter] = useState('All');
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [viewMode, setViewMode] = useState(user?.role !== 'Admin' ? 'actionable' : 'all');
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -312,8 +329,32 @@ const WorkflowTracker = () => {
 
   useEffect(() => { fetchOrders(); }, [fetchOrders]);
 
+  const pendingMap = {
+    Operations: ['Created', 'Processing'],
+    Warehouse: ['Assigned'],
+    Transport: ['Dispatched', 'InTransit'],
+    Finance: ['Delivered']
+  };
+
+  const doneMap = {
+    Operations: ['Assigned'],
+    Warehouse: ['Dispatched', 'InTransit'],
+    Transport: ['Delivered'],
+    Finance: ['Completed']
+  };
+
   const filteredOrders = useMemo(() => {
     let result = orders;
+
+    // View Mode Filter
+    if (viewMode === 'actionable' && user?.role && user.role !== 'Admin') {
+      const allowed = pendingMap[user.role] || [];
+      result = result.filter(o => allowed.includes(o.current_status));
+    } else if (viewMode === 'mine' && user?.role) {
+      const doneStatuses = doneMap[user.role] || [];
+      result = result.filter(o => doneStatuses.includes(o.current_status));
+    }
+
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       result = result.filter(o =>
@@ -326,10 +367,8 @@ const WorkflowTracker = () => {
       if (stage) result = result.filter(o => stage.statuses.includes(o.current_status));
     }
     return result;
-  }, [orders, searchQuery, activeStageFilter]);
+  }, [orders, searchQuery, activeStageFilter, viewMode, user]);
 
-  const getStageOrders = (stage) =>
-    filteredOrders.filter(o => stage.statuses.includes(o.current_status));
 
   const isFiltering = searchQuery || activeStageFilter !== 'All';
 
@@ -345,15 +384,39 @@ const WorkflowTracker = () => {
               Track orders across all logistical stages. Click any card to view its workflow.
             </p>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={fetchOrders}
-            loading={loading}
-            leftIcon={<RefreshCcw size={14} />}
-          >
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            {user?.role !== 'Admin' && (
+              <div className="bg-white rounded-lg p-1 border border-slate-200 shadow-sm flex text-xs font-bold mr-2">
+                <button 
+                  onClick={() => setViewMode('actionable')}
+                  className={`px-3 py-1.5 rounded-md transition-all ${viewMode === 'actionable' ? 'bg-primary text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
+                >
+                  My Actionable
+                </button>
+                <button 
+                  onClick={() => setViewMode('mine')}
+                  className={`px-3 py-1.5 rounded-md transition-all ${viewMode === 'mine' ? 'bg-primary text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
+                >
+                  Handled By Me
+                </button>
+                <button 
+                  onClick={() => setViewMode('all')}
+                  className={`px-3 py-1.5 rounded-md transition-all ${viewMode === 'all' ? 'bg-primary text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
+                >
+                  All Orders
+                </button>
+              </div>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={fetchOrders}
+              loading={loading}
+              leftIcon={<RefreshCcw size={14} />}
+            >
+              Refresh
+            </Button>
+          </div>
         </div>
 
         {/* ── Search + Stage Filters ── */}
@@ -432,170 +495,122 @@ const WorkflowTracker = () => {
           </div>
         )}
 
-        {/* ── Kanban Board (always horizontal scroll) ── */}
-        <div style={{ overflowX: 'auto', paddingBottom: 12, marginLeft: -4, marginRight: -4, paddingLeft: 4, paddingRight: 4 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(210px, 1fr))', gap: 14, minWidth: 1100 }}>
-            {STAGES.map((stage) => {
-              const StageIcon = stage.icon;
-              const stageOrders = getStageOrders(stage);
-              const isActive = activeStageFilter === stage.key;
-              const isDimmed = activeStageFilter !== 'All' && !isActive;
-
+        {/* ── Order Based Workflow List ── */}
+        <div className="space-y-4">
+          {loading ? (
+            [...Array(4)].map((_, i) => (
+              <div key={i} className="h-40 bg-white rounded-xl border border-slate-200 animate-pulse" />
+            ))
+          ) : filteredOrders.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 bg-white rounded-xl border border-slate-200">
+              <ClipboardList size={40} className="text-slate-300 mb-4" />
+              <p className="text-sm font-bold text-slate-400 uppercase tracking-wider">No Orders Found</p>
+            </div>
+          ) : (
+            filteredOrders.map(order => {
+              const currentStep = getStageStep(order.current_status);
               return (
-                <div
-                  key={stage.key}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 10,
-                    opacity: isDimmed ? 0.38 : 1,
-                    transition: 'opacity 0.25s',
-                  }}
+                <div 
+                  key={order.order_id} 
+                  onClick={() => setSelectedOrder(order)}
+                  className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 hover:border-primary/50 hover:shadow-md transition-all cursor-pointer group"
                 >
-                  {/* Column header */}
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    border: `1.5px solid ${isActive ? stage.lightBorder : '#E5E7EB'}`,
-                    background: isActive ? stage.lightBg : '#fff',
-                    boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 8,
-                        background: stage.gradient,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                        boxShadow: `0 2px 6px ${stage.dotColor}44`,
-                      }}>
-                        <StageIcon size={13} color="#fff" />
+                  {/* Order Info Row */}
+                  <div className="flex flex-col md:flex-row justify-between gap-4 mb-6 pb-5 border-b border-slate-100">
+                    <div>
+                      <div className="flex items-center gap-3 mb-1.5">
+                        <h3 className="text-lg font-black text-slate-800 flex items-center gap-1 group-hover:text-primary transition-colors">
+                          <Hash size={18} className="text-slate-400" />
+                          {order.order_id}
+                        </h3>
+                        <StatusBadge status={order.current_status} />
                       </div>
-                      <div>
-                        <p style={{ margin: 0, fontSize: 11, fontWeight: 800, color: isActive ? stage.lightText : '#374151', textTransform: 'uppercase', letterSpacing: '0.04em', lineHeight: 1.2 }}>
-                          {stage.short}
-                        </p>
-                        <p style={{ margin: 0, fontSize: 9, color: '#9CA3AF', fontWeight: 500 }}>Step {stage.step} of 5</p>
-                      </div>
+                      <p className="text-sm text-slate-500 font-medium line-clamp-1 max-w-2xl">
+                        {order.order_details || 'No description provided'}
+                      </p>
                     </div>
-                    <span style={{
-                      fontSize: 10,
-                      fontWeight: 900,
-                      padding: '3px 8px',
-                      borderRadius: 99,
-                      background: isActive ? stage.accentBg : '#F3F4F6',
-                      color: isActive ? stage.lightText : '#6B7280',
-                    }}>
-                      {stageOrders.length}
-                    </span>
+                    <div className="text-left md:text-right flex flex-col md:items-end">
+                      <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Created on</span>
+                      <span className="text-sm font-semibold text-slate-700">
+                        {new Date(order.created_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Progress bar */}
-                  <div style={{ height: 3, background: '#F3F4F6', borderRadius: 99, overflow: 'hidden', margin: '0 2px' }}>
-                    <div style={{
-                      height: '100%',
-                      width: orders.length > 0 ? `${(stageOrders.length / orders.length) * 100}%` : '0%',
-                      background: stage.gradient,
-                      borderRadius: 99,
-                      transition: 'width 0.5s',
-                    }} />
-                  </div>
+                  {/* Horizontal Stepper for Order */}
+                  <div style={{ display: 'flex', alignItems: 'flex-start', overflowX: 'auto', paddingBottom: 4 }}>
+                    {STAGES.map((stage, idx) => {
+                      const StageIcon = stage.icon;
+                      const isCompleted = currentStep > stage.step;
+                      const isCurrent = currentStep === stage.step;
+                      const isPending = currentStep < stage.step;
+                      const isLast = idx === STAGES.length - 1;
 
-                  {/* Order cards */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 380 }}>
-                    {loading ? (
-                      [...Array(3)].map((_, i) => (
-                        <div key={i} style={{ height: 88, background: '#fff', borderRadius: 12, border: '1px solid #E5E7EB', animation: 'pulse 1.5s infinite' }} />
-                      ))
-                    ) : stageOrders.length === 0 ? (
-                      <div style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        padding: '3rem 1rem',
-                        background: '#FAFAFA',
-                        borderRadius: 12,
-                        border: '1.5px dashed #E5E7EB',
-                      }}>
-                        <div style={{ width: 36, height: 36, borderRadius: '50%', background: '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
-                          <StageIcon size={16} color="#D1D5DB" />
-                        </div>
-                        <p style={{ margin: 0, fontSize: 9, fontWeight: 800, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.12em' }}>Empty Stage</p>
-                      </div>
-                    ) : (
-                      stageOrders.map(order => (
-                        <button
-                          key={order.order_id}
-                          onClick={() => setSelectedOrder(order)}
-                          style={{
-                            width: '100%',
-                            textAlign: 'left',
-                            background: '#fff',
-                            border: '1.5px solid #E5E7EB',
-                            borderRadius: 12,
-                            padding: '12px 14px',
-                            cursor: 'pointer',
-                            boxShadow: '0 1px 4px rgba(0,0,0,0.04)',
-                            transition: 'border-color 0.15s, box-shadow 0.15s, transform 0.12s',
-                          }}
-                          onMouseEnter={e => {
-                            e.currentTarget.style.borderColor = stage.dotColor;
-                            e.currentTarget.style.boxShadow = `0 4px 14px ${stage.dotColor}22`;
-                            e.currentTarget.style.transform = 'translateY(-1px)';
-                          }}
-                          onMouseLeave={e => {
-                            e.currentTarget.style.borderColor = '#E5E7EB';
-                            e.currentTarget.style.boxShadow = '0 1px 4px rgba(0,0,0,0.04)';
-                            e.currentTarget.style.transform = 'translateY(0)';
-                          }}
-                        >
-                          {/* Top row */}
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                              <span style={{ width: 6, height: 6, borderRadius: '50%', background: stage.dotColor, display: 'inline-block', flexShrink: 0 }} />
-                              <span style={{ fontSize: 12, fontWeight: 900, color: '#1E293B', letterSpacing: '-0.01em' }}>
-                                #{order.order_id}
-                              </span>
+                      return (
+                        <React.Fragment key={stage.key}>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, minWidth: 100 }}>
+                            <div style={{
+                              width: 40,
+                              height: 40,
+                              borderRadius: '50%',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              background: isCompleted || isCurrent ? stage.gradient : '#F8FAFC',
+                              border: isCurrent ? `2px solid ${stage.dotColor}` : '2px solid transparent',
+                              boxShadow: isCurrent ? `0 0 0 4px ${stage.dotColor}1A, 0 4px 12px ${stage.dotColor}33` : isCompleted ? '0 2px 6px rgba(0,0,0,0.1)' : 'none',
+                              transition: 'all 0.3s',
+                            }}>
+                              {isCompleted ? <CheckCircle2 size={20} color="#fff" /> : <StageIcon size={18} color={isPending ? '#94A3B8' : '#fff'} />}
                             </div>
-                            <ChevronRight size={13} color="#CBD5E1" />
+                            <div style={{ textAlign: 'center', marginTop: 10 }}>
+                              <p style={{ margin: 0, fontSize: 11, fontWeight: 800, color: isPending ? '#94A3B8' : '#334155', textTransform: 'uppercase', letterSpacing: '0.04em', lineHeight: 1.2 }}>
+                                {stage.short}
+                              </p>
+                              {isCurrent && (
+                                <span style={{
+                                  display: 'inline-block',
+                                  marginTop: 6,
+                                  fontSize: 9,
+                                  fontWeight: 900,
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  background: stage.lightBg,
+                                  color: stage.lightText,
+                                  textTransform: 'uppercase',
+                                }}>
+                                  Current
+                                </span>
+                              )}
+                            </div>
                           </div>
-
-                          {/* Description */}
-                          <p style={{
-                            margin: '0 0 10px',
-                            fontSize: 11,
-                            color: '#64748B',
-                            lineHeight: 1.5,
-                            display: '-webkit-box',
-                            WebkitLineClamp: 2,
-                            WebkitBoxOrient: 'vertical',
-                            overflow: 'hidden',
-                          }}>
-                            {order.order_details || <em style={{ color: '#CBD5E1' }}>No description</em>}
-                          </p>
-
-                          {/* Bottom row */}
-                          <div style={{ paddingTop: 8, borderTop: '1px dashed #F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <StatusBadge status={order.current_status} />
-                            <span style={{ fontSize: 9, fontWeight: 700, color: '#9CA3AF' }}>
-                              {new Date(order.created_date).toLocaleDateString([], { month: 'short', day: 'numeric' })}
-                            </span>
-                          </div>
-                        </button>
-                      ))
-                    )}
+                          {!isLast && (
+                            <div style={{ display: 'flex', alignItems: 'center', paddingTop: 20, flexShrink: 0, flex: 1.5, paddingLeft: 8, paddingRight: 8 }}>
+                              <div style={{
+                                flex: 1,
+                                height: 3,
+                                background: currentStep > stage.step ? stage.dotColor : '#E2E8F0',
+                                borderRadius: 3,
+                                position: 'relative'
+                              }}>
+                                {/* Animated active progress bar if current step is after this one */}
+                                {currentStep > stage.step && (
+                                  <div style={{
+                                    position: 'absolute', inset: 0, background: stage.gradient, borderRadius: 3
+                                  }} />
+                                )}
+                              </div>
+                              <ArrowRight size={14} color={currentStep > stage.step ? stage.dotColor : '#CBD5E1'} style={{ marginLeft: -4, background: '#fff', borderRadius: '50%' }} />
+                            </div>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
                   </div>
                 </div>
               );
-            })}
-          </div>
+            })
+          )}
         </div>
       </div>
 

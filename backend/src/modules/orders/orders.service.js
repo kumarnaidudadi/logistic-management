@@ -10,7 +10,8 @@ const getOrders = async (filters, roleName) => {
     SELECT o.order_id, o.order_details, o.order_type, o.created_date,
            o.current_status, o.responsible_department,
            v.vendor_name, l.location_name,
-           u.name AS created_by_name, o.created_by
+           u.name AS created_by_name, o.created_by,
+           (SELECT json_agg(DISTINCT wh.changed_by) FROM workflow_history wh WHERE wh.order_id = o.order_id) AS handled_by
     FROM orders o
     LEFT JOIN vendors v ON o.vendor_id = v.vendor_id
     LEFT JOIN locations l ON o.location_id = l.location_id
@@ -229,4 +230,45 @@ const cancelOrder = async (id, userId) => {
   }
 };
 
-module.exports = { getOrders, getOrderById, createOrder, updateOrder, cancelOrder };
+const completeOrder = async (id, userId) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `UPDATE orders SET current_status = 'Completed'
+       WHERE order_id = $1 AND current_status != 'Cancelled'
+       RETURNING *`,
+      [id]
+    );
+    if (result.rows.length === 0) throw { status: 404, message: 'Order not found or already cancelled/completed' };
+
+    const currentStage = await client.query(
+      `SELECT stage_id FROM order_status WHERE order_id = $1 ORDER BY updated_at DESC LIMIT 1`, [id]
+    );
+    if (currentStage.rows.length > 0) {
+      await client.query(
+        `INSERT INTO workflow_history (order_id, stage_id, changed_by, notes)
+         VALUES ($1, $2, $3, 'Order successfully completed')`,
+        [id, currentStage.rows[0].stage_id, userId]
+      );
+    }
+    await client.query('COMMIT');
+
+    await logAudit({
+      entityType: 'orders',
+      entityId: id,
+      actionType: 'UPDATE',
+      performedBy: userId,
+      description: `Order #${id} marked as Completed`,
+    });
+
+    return result.rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+};
+
+module.exports = { getOrders, getOrderById, createOrder, updateOrder, cancelOrder, completeOrder };

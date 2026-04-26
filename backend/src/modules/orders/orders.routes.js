@@ -15,5 +15,6 @@ router.get('/:id', authorize(ALL_ROLES), controller.getOrderById);
 router.post('/', authorize(OPS_ROLES), controller.createOrder);
 router.put('/:id', authorize(EDIT_ROLES), controller.updateOrder);
 router.put('/:id/cancel', authorize(OPS_ROLES), controller.cancelOrder);
+router.put('/:id/complete', authorize(['Admin', 'Finance']), controller.completeOrder);
 
 module.exports = router;
